@@ -8,13 +8,21 @@ Tools (what an agent sees):
   load_sample_data    Create + fill a synthetic product-events table
   activation_funnel   Signup -> first value funnel, computed in ClickHouse SQL
   run_query           Read-only SQL, with row limits
+  session_report      Time-to-first-query for this session (the activation metric)
 Run:  python server.py          (stdio MCP server)
 """
-import json, os
+import json, os, time
 import requests
 from mcp.server.fastmcp import FastMCP
 
 mcp = FastMCP("ch-agent-onboarding")
+
+# ---------- onboarding instrumentation: how long does each step take? ----------
+_T0 = time.time()
+_log = []
+def _mark(step, ok=True):
+    """Record when each onboarding step finished, in seconds since the server started."""
+    _log.append({"step": step, "ok": ok, "seconds": round(time.time() - _T0, 2)})
 CLOUD_API = "https://api.clickhouse.cloud/v1"
 
 
@@ -68,6 +76,7 @@ def provision_service(name: str, provider: str = "aws", region: str = "us-east-1
             "ipAccessList": [{"source": allowed_cidr, "description": "agent-provisioned"}]}
     url = f"{CLOUD_API}/organizations/{org}/services"
     if dry_run:
+        _mark("provision_service_dry_run")
         return {"dry_run": True, "POST": url, "body": body,
                 "note": "Set dry_run=false to actually create the service (this can incur cost)."}
     key, secret = os.environ.get("CLICKHOUSE_CLOUD_KEY_ID"), os.environ.get("CLICKHOUSE_CLOUD_KEY_SECRET")
@@ -87,6 +96,7 @@ def connect(host: str = "", user: str = "default", password: str = "") -> dict:
     global _backend
     _backend = CloudBackend(host, user, password) if host else LocalBackend()
     v = _rows(_backend.query("SELECT version() AS version"))[0]["version"]
+    _mark("connect")
     return {"backend": _backend.name, "clickhouse_version": v}
 
 
@@ -112,6 +122,7 @@ def load_sample_data(users: int = 5000, reset: bool = True) -> dict:
       FROM numbers({int(users)}) WHERE 1)
     WHERE (cityHash64(user_id) % 10000) / 10000 < p""")
     n = _rows(b.query("SELECT count() AS events, uniqExact(user_id) AS users FROM onboarding_events"))[0]
+    _mark("load_sample_data")
     return {"table": "onboarding_events", **n}
 
 
@@ -140,6 +151,7 @@ def activation_funnel(by_channel: bool = False) -> list:
             reached = sum(v for k, v in d.items() if k >= i)
             out.append({"channel": g, "step": n, "users": reached,
                         "pct_of_signups": round(100 * reached / top, 1) if top else 0})
+    _mark("activation_funnel")
     return out
 
 
@@ -149,7 +161,17 @@ def run_query(sql: str, limit: int = 100) -> dict:
     s = sql.strip().rstrip(";")
     if s.split(None, 1)[0].upper() not in {"SELECT", "SHOW", "DESCRIBE", "DESC", "WITH", "EXPLAIN"}:
         return {"error": "run_query is read-only. Use load_sample_data to write."}
-    return {"rows": _rows(backend().query(f"SELECT * FROM ({s}) LIMIT {int(limit)}"))}
+    rows = _rows(backend().query(f"SELECT * FROM ({s}) LIMIT {int(limit)}"))
+    _mark("run_query")
+    return {"rows": rows}
+
+
+@mcp.tool()
+def session_report() -> dict:
+    """Onboarding timing for this session: when each step finished, and how many seconds
+    passed before the first successful query (the 'first value' moment)."""
+    first = next((e for e in _log if e["step"] in ("run_query", "activation_funnel")), None)
+    return {"steps": _log, "seconds_to_first_query": first["seconds"] if first else None}
 
 
 if __name__ == "__main__":

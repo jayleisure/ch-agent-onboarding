@@ -11,3 +11,4 @@ for ch in sorted({r["channel"] for r in f}):
     fq = next(r for r in f if r["channel"] == ch and r["step"] == "first_query")
     print("  %-8s %5.1f%%" % (ch, fq["pct_of_signups"]))
 print("\nrun_query guard ->", s.run_query("DROP TABLE onboarding_events"))
+print("\nsession_report ->", json.dumps(s.session_report()))

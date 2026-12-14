@@ -15,4 +15,6 @@ async def main():
             print("load:", res.content[0].text)
             res = await sess.call_tool("run_query", {"sql": "SELECT event, count() AS n FROM onboarding_events GROUP BY event ORDER BY n DESC"})
             print("query:", res.content[0].text[:300])
+            res = await sess.call_tool("session_report", {})
+            print("report:", res.content[0].text)
 asyncio.run(main())
