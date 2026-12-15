@@ -42,6 +42,9 @@ Use it from Claude Code: `claude mcp add ch-onboarding -- python /path/to/server
 
 To use ClickHouse Cloud: create an API key in the Cloud console, then set `CLICKHOUSE_CLOUD_ORG_ID`, `CLICKHOUSE_CLOUD_KEY_ID`, `CLICKHOUSE_CLOUD_KEY_SECRET` and call `provision_service(name, dry_run=False)`. Keep keys in environment variables, never in code or chat.
 
+## Example SQL
+[queries.sql](queries.sql) has three starter queries for the sample table: events per step, the `windowFunnel` activation funnel, and a weekly signup cohort. They run in the ClickHouse Cloud SQL console as written.
+
 ## Test it on your own ClickHouse Cloud service
 ```bash
 export CLICKHOUSE_HOST=your-service-host     # shown under "Connect" in the console
@@ -51,8 +54,9 @@ python test_cloud.py                         # connect, load sample data, run fu
 `python test_cloud.py --provision` also creates a new service through the Cloud API (it asks before sending). It needs `CLICKHOUSE_CLOUD_ORG_ID`, `CLICKHOUSE_CLOUD_KEY_ID`, and `CLICKHOUSE_CLOUD_KEY_SECRET`.
 
 ## Status (read this first)
-- **Tested:** the local chDB path and all tools, including over the real MCP stdio protocol.
-- **Not yet tested against a live Cloud account:** `provision_service(dry_run=False)` and the Cloud `connect` path. They are written against the public Cloud API reference.
+- **Tested on embedded ClickHouse (chDB):** all tools, including over the real MCP stdio protocol.
+- **Tested on a live ClickHouse Cloud service:** `connect`, `load_sample_data`, `activation_funnel`, and `session_report`, via `test_cloud.py` (2,000 synthetic users, first query in about one second).
+- **Not yet run live:** `provision_service(dry_run=False)`, the API call that creates a new Cloud service. It runs in dry-run mode by default, and the request it builds follows the public Cloud API reference.
 - The data is synthetic.
 
 ## Agent-experience friction this build surfaced
